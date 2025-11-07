@@ -1,0 +1,62 @@
+from app.domain.entities.edit_command import EditCommand, EditType
+from app.domain.entities.edit_result import EditResult
+from app.domain.entities.video import VideoStatus
+from app.application.strategies.edit_strategy import IEditStrategy
+from app.domain.interfaces.video_processor import IVideoProcessor
+import uuid
+from datetime import datetime
+
+
+class FontSizeStrategy(IEditStrategy):
+    """Estrategia para cambiar el tamaño de fuente de los subtítulos"""
+    
+    def __init__(self, video_processor: IVideoProcessor):
+        self._video_processor = video_processor
+    
+    async def execute(self, command: EditCommand, video_path: str, output_path: str) -> EditResult:
+        """Ejecuta el cambio de tamaño de fuente"""
+        try:
+            # Si hay subtítulos, actualizar su tamaño
+            if command.subtitles:
+                for subtitle in command.subtitles:
+                    if command.font_size:
+                        subtitle.font_size = command.font_size
+                
+                result = await self._video_processor.modify_subtitles(
+                    video_path=video_path,
+                    subtitles=command.subtitles,
+                    output_path=output_path
+                )
+            else:
+                raise ValueError("No hay subtítulos para modificar el tamaño")
+            
+            return EditResult(
+                id=str(uuid.uuid4()),
+                video_id=command.video_id,
+                status=VideoStatus.COMPLETED,
+                output_path=output_path,
+                info_message=command.info_message,
+                type_response="made_change",
+                subtitles=command.subtitles,  # Guardar subtítulos para recuperarlos después
+                created_at=datetime.now(),
+                edit_type=EditType.CHANGE_FONT_SIZE,
+                edit_parameters={
+                    "font_size": command.font_size,
+                    "subtitles_count": len(command.subtitles) if command.subtitles else 0
+                },
+                previous_video_path=video_path
+            )
+        except Exception as e:
+            return EditResult(
+                id=str(uuid.uuid4()),
+                video_id=command.video_id,
+                status=VideoStatus.FAILED,
+                error_message=str(e),
+                type_response="made_change",
+                created_at=datetime.now()
+            )
+    
+    def can_handle(self, edit_type: str) -> bool:
+        """Verifica si puede manejar el tipo de edición"""
+        return edit_type == EditType.CHANGE_FONT_SIZE
+
